@@ -19,6 +19,7 @@ import {
   INVALID_FORM,
   NON_COMPLIANT_PASSWORD_EXCEPTION,
   NUDGE_PASSWORD_CHANGE,
+  RECAPTCHA_VERIFICATION_FAILED,
   REQUIRE_PASSWORD_CHANGE,
   TPA_AUTHENTICATION_FAILURE,
 } from './data/constants';
@@ -190,6 +191,9 @@ const LoginFailureMessage = (props) => {
           })}
         </p>
       );
+      break;
+    case RECAPTCHA_VERIFICATION_FAILED:
+      errorMessage = <p>{formatMessage(messages['login.recaptcha.verification.failed.message'])}</p>;
       break;
     case INTERNAL_SERVER_ERROR:
     default:

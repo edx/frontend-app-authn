@@ -14,8 +14,9 @@ import mockTagular from '../../cohesion/utils';
 import {
   COMPLETE_STATE, LOGIN_PAGE, PENDING_STATE,
 } from '../../data/constants';
+import useRecaptchaSubmission from '../../register/data/hooks';
 import { backupLoginFormBegin, dismissPasswordResetBanner, loginRequest } from '../data/actions';
-import { INTERNAL_SERVER_ERROR } from '../data/constants';
+import { INTERNAL_SERVER_ERROR, RECAPTCHA_VERIFICATION_FAILED } from '../data/constants';
 import LoginPage from '../LoginPage';
 
 jest.mock('@edx/frontend-platform/analytics', () => ({
@@ -25,6 +26,10 @@ jest.mock('@edx/frontend-platform/analytics', () => ({
 jest.mock('@edx/frontend-platform/auth', () => ({
   getAuthService: jest.fn(),
 }));
+jest.mock('../../register/data/hooks', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 mockTagular();
 
 const mockStore = configureStore();
@@ -32,6 +37,7 @@ const mockStore = configureStore();
 describe('LoginPage', () => {
   let props = {};
   let store = {};
+  let executeWithFallback;
 
   const emptyFieldValidation = { emailOrUsername: 'Enter your username or email', password: 'Enter your password' };
   const reduxWrapper = children => (
@@ -79,6 +85,8 @@ describe('LoginPage', () => {
 
   beforeEach(() => {
     store = mockStore(initialState);
+    executeWithFallback = jest.fn().mockResolvedValue(null);
+    useRecaptchaSubmission.mockReturnValue({ executeWithFallback });
     props = {
       loginRequest: jest.fn(),
       handleInstitutionLogin: jest.fn(),
@@ -88,7 +96,7 @@ describe('LoginPage', () => {
 
   // ******** test login form submission ********
 
-  it('should submit form for valid input', () => {
+  it('should submit form for valid input', async () => {
     store.dispatch = jest.fn(store.dispatch);
 
     render(reduxWrapper(<LoginPage {...props} />));
@@ -107,7 +115,9 @@ describe('LoginPage', () => {
       { selector: '.btn-brand' },
     ));
 
-    expect(store.dispatch).toHaveBeenCalledWith(loginRequest({ email_or_username: 'test', password: 'test-password' }));
+    await waitFor(() => {
+      expect(store.dispatch).toHaveBeenCalledWith(loginRequest({ email_or_username: 'test', password: 'test-password' }));
+    });
   });
 
   it('should not dispatch loginRequest on empty form submission', () => {
@@ -138,6 +148,139 @@ describe('LoginPage', () => {
     ));
 
     expect(store.dispatch).toHaveBeenCalledWith(dismissPasswordResetBanner());
+  });
+
+  // ******** test reCAPTCHA ********
+
+  describe('reCAPTCHA', () => {
+    const recaptchaErrorMessage = 'reCAPTCHA verification failed. Please try again.';
+    const credentials = { email_or_username: 'test', password: 'test-password' };
+
+    const getLoginRequests = () => store.dispatch.mock.calls
+      .map(([action]) => action)
+      .filter(({ type }) => type === loginRequest({}).type);
+
+    const getSignInButton = () => screen.getByText('', { selector: '.btn-brand' });
+
+    const renderAndFillForm = () => {
+      store.dispatch = jest.fn(store.dispatch);
+      const view = render(reduxWrapper(<LoginPage {...props} />));
+      fireEvent.change(
+        view.container.querySelector('input#emailOrUsername'),
+        { target: { value: 'test', name: 'emailOrUsername' } },
+      );
+      fireEvent.change(
+        view.container.querySelector('input#password'),
+        { target: { value: 'test-password', name: 'password' } },
+      );
+      return view;
+    };
+
+    afterEach(() => {
+      mergeConfig({ RECAPTCHA_SITE_KEY_WEB: '' });
+    });
+
+    it('should send the token as captcha_token', async () => {
+      executeWithFallback.mockResolvedValue('mock-recaptcha-token');
+      renderAndFillForm();
+
+      fireEvent.click(getSignInButton());
+
+      await waitFor(() => {
+        expect(getLoginRequests()).toEqual([
+          loginRequest({ ...credentials, captcha_token: 'mock-recaptcha-token' }),
+        ]);
+      });
+      expect(useRecaptchaSubmission).toHaveBeenCalledWith('submit_login_form');
+    });
+
+    it('should log in without captcha_token when the token is null', async () => {
+      renderAndFillForm();
+
+      fireEvent.click(getSignInButton());
+
+      await waitFor(() => {
+        expect(getLoginRequests()).toHaveLength(1);
+      });
+      expect(getLoginRequests()[0].payload.creds).not.toHaveProperty('captcha_token');
+    });
+
+    it('should show an error when verification throws and allow submitting again', async () => {
+      executeWithFallback
+        .mockRejectedValueOnce(new Error('CAPTCHA verification failed.'))
+        .mockResolvedValueOnce('mock-recaptcha-token');
+      renderAndFillForm();
+
+      fireEvent.click(getSignInButton());
+
+      expect(await screen.findByText(recaptchaErrorMessage)).toBeTruthy();
+      expect(getLoginRequests()).toHaveLength(0);
+
+      fireEvent.click(getSignInButton());
+
+      await waitFor(() => {
+        expect(getLoginRequests()).toEqual([
+          loginRequest({ ...credentials, captcha_token: 'mock-recaptcha-token' }),
+        ]);
+      });
+    });
+
+    it('should dispatch loginRequest only once on double click', async () => {
+      let resolveToken;
+      executeWithFallback.mockImplementation(() => new Promise((resolve) => { resolveToken = resolve; }));
+      renderAndFillForm();
+
+      fireEvent.click(getSignInButton());
+      fireEvent.click(getSignInButton());
+      expect(executeWithFallback).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveToken('mock-recaptcha-token');
+      });
+
+      expect(getLoginRequests()).toHaveLength(1);
+    });
+
+    it('should not run verification for an invalid form', async () => {
+      store.dispatch = jest.fn(store.dispatch);
+      render(reduxWrapper(<LoginPage {...props} />));
+
+      await act(async () => {
+        fireEvent.click(getSignInButton());
+      });
+
+      expect(executeWithFallback).not.toHaveBeenCalled();
+      expect(getLoginRequests()).toHaveLength(0);
+    });
+
+    it('should show the message for the server recaptcha-verification-failed error', () => {
+      expect(RECAPTCHA_VERIFICATION_FAILED).toEqual('recaptcha-verification-failed');
+      store = mockStore({
+        ...initialState,
+        login: {
+          ...initialState.login,
+          loginErrorCode: 'recaptcha-verification-failed',
+        },
+      });
+
+      const { container } = render(reduxWrapper(<LoginPage {...props} />));
+
+      expect(container.querySelector('#login-failure-alert').textContent).toContain(recaptchaErrorMessage);
+    });
+
+    it('should show the reCAPTCHA notice when a site key is set', () => {
+      mergeConfig({ RECAPTCHA_SITE_KEY_WEB: 'test-site-key' });
+      render(reduxWrapper(<LoginPage {...props} />));
+
+      expect(screen.getByText(/This site is protected by reCAPTCHA Enterprise/)).toBeTruthy();
+    });
+
+    it('should not show the reCAPTCHA notice when no site key is set', () => {
+      mergeConfig({ RECAPTCHA_SITE_KEY_WEB: '' });
+      render(reduxWrapper(<LoginPage {...props} />));
+
+      expect(screen.queryByText(/This site is protected by reCAPTCHA Enterprise/)).toBeNull();
+    });
   });
 
   // ******** test login form validations ********

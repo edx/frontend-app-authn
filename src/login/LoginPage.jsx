@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useMemo, useState,
+  useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -31,6 +31,7 @@ import messages from './messages';
 import { getThirdPartyAuthContext } from '../common-components/data/actions';
 import { thirdPartyAuthContextSelector } from '../common-components/data/selectors';
 import EnterpriseSSO from '../common-components/EnterpriseSSO';
+import RecaptchaDisclosure from '../common-components/RecaptchaDisclosure';
 import ThirdPartyAuth from '../common-components/ThirdPartyAuth';
 import { PENDING_STATE, RESET_PAGE } from '../data/constants';
 import {
@@ -42,8 +43,9 @@ import {
 } from '../data/utils';
 import { backupLoginFormBegin, dismissPasswordResetBanner, loginRequest } from './data/actions';
 import { removeCookie } from '../data/utils/cookies';
+import useRecaptchaSubmission from '../register/data/hooks';
 import ResetPasswordSuccess from '../reset-password/ResetPasswordSuccess';
-import { INVALID_FORM, TPA_AUTHENTICATION_FAILURE } from './data/constants';
+import { INVALID_FORM, RECAPTCHA_VERIFICATION_FAILED, TPA_AUTHENTICATION_FAILURE } from './data/constants';
 import {
   trackForgotPasswordLinkClick, trackLoginPageViewed, trackLoginSuccess,
 } from '../tracking/trackers/login';
@@ -104,6 +106,8 @@ const LoginPage = ({
   });
   const [errors, setErrors] = useState({ ...backedUpFormData.errors });
   const tpaHint = getTpaHint();
+  const { executeWithFallback } = useRecaptchaSubmission('submit_login_form');
+  const isVerifyingCaptcha = useRef(false);
 
   useEffect(() => {
     trackLoginPageViewed();
@@ -176,8 +180,13 @@ const LoginPage = ({
     return { ...fieldErrors };
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    // Ignore repeat clicks while a token is being fetched, so that only one login request is sent.
+    if (isVerifyingCaptcha.current) {
+      return;
+    }
+
     if (showResetPasswordSuccessBanner) {
       dispatch(dismissPasswordResetBanner());
     }
@@ -194,12 +203,32 @@ const LoginPage = ({
       return;
     }
 
+    let recaptchaToken = null;
+    isVerifyingCaptcha.current = true;
+    try {
+      recaptchaToken = await executeWithFallback();
+    } catch (err) {
+      setErrorCode(prevState => ({
+        type: RECAPTCHA_VERIFICATION_FAILED,
+        count: prevState.count + 1,
+        context: {},
+      }));
+      return;
+    } finally {
+      isVerifyingCaptcha.current = false;
+    }
+
     // add query params to the payload
     const payload = {
       email_or_username: formData.emailOrUsername,
       password: formData.password,
       ...queryParams,
     };
+    // The token is null when no site key is set or Google's script hasn't loaded.
+    if (recaptchaToken) {
+      payload.captcha_token = recaptchaToken;
+    }
+
     const eventData = {
       pageType: PAGE_TYPES.SIGN_IN,
       elementType: ELEMENT_TYPES.BUTTON,
@@ -304,6 +333,7 @@ const LoginPage = ({
             errorMessage={errors.password}
             floatingLabel={formatMessage(messages['login.password.label'])}
           />
+          <RecaptchaDisclosure />
           <StatefulButton
             name="sign-in"
             id="sign-in"
