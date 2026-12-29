@@ -132,6 +132,17 @@ const messages = defineMessages({
     defaultMessage: 'Company or school credentials',
     description: 'Company or school login link text.',
   },
+  // reCAPTCHA notice
+  'recaptcha.disclosure.privacy.policy': {
+    id: 'recaptcha.disclosure.privacy.policy',
+    defaultMessage: 'Privacy Policy',
+    description: 'Link text for the Google Privacy Policy, shown inside the reCAPTCHA notice',
+  },
+  'recaptcha.disclosure.terms.of.service': {
+    id: 'recaptcha.disclosure.terms.of.service',
+    defaultMessage: 'Terms of Service',
+    description: 'Link text for the Google Terms of Service, shown inside the reCAPTCHA notice',
+  },
 });
 
 export default messages;

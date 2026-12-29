@@ -241,6 +241,30 @@ describe('LoginPage', () => {
       expect(getLoginRequests()).toHaveLength(1);
     });
 
+    it.each([
+      ['succeeds', (resolve) => resolve('mock-recaptcha-token')],
+      ['fails', (resolve, reject) => reject(new Error('CAPTCHA verification failed.'))],
+    ])('should show the pending button until verification %s', async (_, settle) => {
+      let settleToken;
+      executeWithFallback.mockImplementation(() => new Promise((resolve, reject) => {
+        settleToken = () => settle(resolve, reject);
+      }));
+      renderAndFillForm();
+      expect(getSignInButton().getAttribute('aria-disabled')).toEqual('false');
+
+      fireEvent.click(getSignInButton());
+
+      expect(getSignInButton().getAttribute('aria-disabled')).toEqual('true');
+      expect(getSignInButton().textContent).toEqual('pending');
+
+      await act(async () => {
+        settleToken();
+      });
+
+      expect(getSignInButton().getAttribute('aria-disabled')).toEqual('false');
+      expect(getSignInButton().textContent).toEqual('Sign in');
+    });
+
     it('should not run verification for an invalid form', async () => {
       store.dispatch = jest.fn(store.dispatch);
       render(reduxWrapper(<LoginPage {...props} />));

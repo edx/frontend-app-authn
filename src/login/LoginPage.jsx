@@ -107,7 +107,9 @@ const LoginPage = ({
   const [errors, setErrors] = useState({ ...backedUpFormData.errors });
   const tpaHint = getTpaHint();
   const { executeWithFallback } = useRecaptchaSubmission('submit_login_form');
+  // The ref blocks repeat clicks immediately; the state shows the pending button while a token is fetched.
   const isVerifyingCaptcha = useRef(false);
+  const [isCaptchaPending, setIsCaptchaPending] = useState(false);
 
   useEffect(() => {
     trackLoginPageViewed();
@@ -205,6 +207,7 @@ const LoginPage = ({
 
     let recaptchaToken = null;
     isVerifyingCaptcha.current = true;
+    setIsCaptchaPending(true);
     try {
       recaptchaToken = await executeWithFallback();
     } catch (err) {
@@ -216,6 +219,7 @@ const LoginPage = ({
       return;
     } finally {
       isVerifyingCaptcha.current = false;
+      setIsCaptchaPending(false);
     }
 
     // add query params to the payload
@@ -340,7 +344,7 @@ const LoginPage = ({
             type="submit"
             variant="brand"
             className="login-button-width"
-            state={submitState}
+            state={isCaptchaPending ? PENDING_STATE : submitState}
             labels={{
               default: formatMessage(messages['sign.in.button']),
               pending: '',
