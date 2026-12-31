@@ -45,7 +45,7 @@ import { backupLoginFormBegin, dismissPasswordResetBanner, loginRequest } from '
 import { removeCookie } from '../data/utils/cookies';
 import useRecaptchaSubmission from '../register/data/hooks';
 import ResetPasswordSuccess from '../reset-password/ResetPasswordSuccess';
-import { INVALID_FORM, RECAPTCHA_VERIFICATION_FAILED, TPA_AUTHENTICATION_FAILURE } from './data/constants';
+import { INVALID_FORM, RECAPTCHA_TIMEOUT_MS, TPA_AUTHENTICATION_FAILURE } from './data/constants';
 import {
   trackForgotPasswordLinkClick, trackLoginPageViewed, trackLoginSuccess,
 } from '../tracking/trackers/login';
@@ -205,19 +205,21 @@ const LoginPage = ({
       return;
     }
 
+    // Never let a reCAPTCHA problem block login. If it fails or takes too long, log in without
+    // a token and let the server decide whether to accept the request.
     let recaptchaToken = null;
+    let recaptchaTimer;
     isVerifyingCaptcha.current = true;
     setIsCaptchaPending(true);
     try {
-      recaptchaToken = await executeWithFallback();
+      recaptchaToken = await Promise.race([
+        executeWithFallback(),
+        new Promise((resolve) => { recaptchaTimer = setTimeout(() => resolve(null), RECAPTCHA_TIMEOUT_MS); }),
+      ]);
     } catch (err) {
-      setErrorCode(prevState => ({
-        type: RECAPTCHA_VERIFICATION_FAILED,
-        count: prevState.count + 1,
-        context: {},
-      }));
-      return;
+      recaptchaToken = null;
     } finally {
+      clearTimeout(recaptchaTimer);
       isVerifyingCaptcha.current = false;
       setIsCaptchaPending(false);
     }
@@ -228,7 +230,7 @@ const LoginPage = ({
       password: formData.password,
       ...queryParams,
     };
-    // The token is null when no site key is set or Google's script hasn't loaded.
+    // There is no token when no site key is set, Google's script hasn't loaded, or reCAPTCHA failed or timed out.
     if (recaptchaToken) {
       payload.captcha_token = recaptchaToken;
     }
