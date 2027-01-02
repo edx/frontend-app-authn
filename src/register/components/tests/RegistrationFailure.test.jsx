@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { BrowserRouter as Router } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
 
+import { RECAPTCHA_VERIFICATION_FAILED } from '../../../data/constants';
 import {
   FORBIDDEN_REQUEST, INTERNAL_SERVER_ERROR, TPA_AUTHENTICATION_FAILURE, TPA_SESSION_EXPIRED,
 } from '../../data/constants';
@@ -201,6 +202,19 @@ describe('RegistrationFailure', () => {
 
       const alert = container.querySelector('div.alert');
       expect(alert.textContent).toContain(expectedMessageSubstring);
+    });
+
+    it('should show what to do when the server rejects the reCAPTCHA token', () => {
+      props = {
+        errorCode: RECAPTCHA_VERIFICATION_FAILED,
+        failureCount: 0,
+      };
+
+      const { container } = render(reduxWrapper(<RegistrationFailureMessage {...props} />));
+
+      const alert = container.querySelector('div.alert');
+      expect(alert.textContent).toContain('try a different browser or network');
+      expect(alert.textContent).not.toContain('ad or content blockers');
     });
 
     it('should display error message based on the error code returned by API', () => {

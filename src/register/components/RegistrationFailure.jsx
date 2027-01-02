@@ -6,6 +6,8 @@ import { Alert } from '@openedx/paragon';
 import { Error } from '@openedx/paragon/icons';
 import PropTypes from 'prop-types';
 
+import commonMessages from '../../common-components/messages';
+import { RECAPTCHA_VERIFICATION_FAILED } from '../../data/constants';
 import { windowScrollTo } from '../../data/utils';
 import {
   FORBIDDEN_REQUEST,
@@ -48,6 +50,9 @@ const RegistrationFailureMessage = (props) => {
       break;
     case TPA_SESSION_EXPIRED:
       errorMessage = formatMessage(messages['registration.tpa.session.expired'], { provider: context.provider });
+      break;
+    case RECAPTCHA_VERIFICATION_FAILED:
+      errorMessage = formatMessage(commonMessages['recaptcha.verification.failed.message']);
       break;
     case FORBIDDEN_USERNAME:
       errorMessage = formatMessage(messages['registration.forbidden.username']);

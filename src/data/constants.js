@@ -18,6 +18,14 @@ export const SUPPORTED_ICON_CLASSES = ['apple', 'facebook', 'google', 'microsoft
 export const FORM_SUBMISSION_ERROR = 'form-submission-error';
 export const INTERNAL_SERVER_ERROR = 'internal-server-error';
 export const API_RATELIMIT_ERROR = 'api-ratelimit-error';
+// The server rejected the token
+export const RECAPTCHA_VERIFICATION_FAILED = 'recaptcha-verification-failed';
+// The browser could not get a token, so nothing was sent to the server
+export const RECAPTCHA_TOKEN_UNAVAILABLE = 'recaptcha-token-unavailable';
+
+// How long a submission waits for a reCAPTCHA token, and how often it checks whether Google's script has loaded
+export const RECAPTCHA_TIMEOUT_MS = 5000;
+export const RECAPTCHA_POLL_INTERVAL_MS = 100;
 
 // Common States
 export const DEFAULT_STATE = 'default';

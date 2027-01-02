@@ -132,6 +132,27 @@ const messages = defineMessages({
     defaultMessage: 'Company or school credentials',
     description: 'Company or school login link text.',
   },
+  // reCAPTCHA
+  'recaptcha.verification.failed.message': {
+    id: 'recaptcha.verification.failed.message',
+    defaultMessage: 'We could not verify your request. Please try again. If this keeps happening, try a different browser or network.',
+    description: 'Error shown on the login and registration pages when the server rejects the reCAPTCHA token',
+  },
+  'recaptcha.token.unavailable.message': {
+    id: 'recaptcha.token.unavailable.message',
+    defaultMessage: 'We could not verify your request. Turn off any ad or content blockers for this page, refresh, and try again.',
+    description: 'Error shown on the login and registration pages when the browser cannot get a reCAPTCHA token',
+  },
+  'recaptcha.disclosure.privacy.policy': {
+    id: 'recaptcha.disclosure.privacy.policy',
+    defaultMessage: 'Privacy Policy',
+    description: 'Link text for the Google Privacy Policy, shown inside the reCAPTCHA notice',
+  },
+  'recaptcha.disclosure.terms.of.service': {
+    id: 'recaptcha.disclosure.terms.of.service',
+    defaultMessage: 'Terms of Service',
+    description: 'Link text for the Google Terms of Service, shown inside the reCAPTCHA notice',
+  },
 });
 
 export default messages;
