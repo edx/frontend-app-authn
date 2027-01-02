@@ -132,7 +132,12 @@ const messages = defineMessages({
     defaultMessage: 'Company or school credentials',
     description: 'Company or school login link text.',
   },
-  // reCAPTCHA notice
+  // reCAPTCHA
+  'recaptcha.verification.failed.message': {
+    id: 'recaptcha.verification.failed.message',
+    defaultMessage: 'We could not verify your request. Turn off any ad or content blockers for this page, refresh, and try again.',
+    description: 'Error shown on the login and registration pages when reCAPTCHA cannot be loaded or verification fails',
+  },
   'recaptcha.disclosure.privacy.policy': {
     id: 'recaptcha.disclosure.privacy.policy',
     defaultMessage: 'Privacy Policy',

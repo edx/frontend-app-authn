@@ -1,5 +1,5 @@
 import React, {
-  useEffect, useMemo, useState,
+  useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -232,6 +232,10 @@ const RegistrationPage = (props) => {
     }
   };
 
+  // The ref blocks repeat clicks immediately; the state shows the pending button while a token is fetched.
+  const isVerifyingCaptcha = useRef(false);
+  const [isCaptchaPending, setIsCaptchaPending] = useState(false);
+
   const registerUser = async () => {
     const totalRegistrationTime = (Date.now() - formStartTime) / 1000;
     let payload = { ...formFields, app_name: APP_NAME };
@@ -269,14 +273,23 @@ const RegistrationPage = (props) => {
     }
 
     let recaptchaToken = null;
+    isVerifyingCaptcha.current = true;
+    setIsCaptchaPending(true);
     try {
       recaptchaToken = await executeWithFallback();
     } catch (err) {
-      setErrors(prev => ({
-        ...prev,
-        captchaError: err.message,
-      }));
-      return;
+      // Never register with a password without a token: the server would reject the request. The server does not
+      // need a token while an SSO sign-in is in progress, so a reCAPTCHA problem must not block those sign-ups.
+      if (!currentProvider) {
+        setErrors(prev => ({
+          ...prev,
+          captchaError: err.message,
+        }));
+        return;
+      }
+    } finally {
+      isVerifyingCaptcha.current = false;
+      setIsCaptchaPending(false);
     }
 
     payload = prepareRegistrationPayload(
@@ -295,6 +308,10 @@ const RegistrationPage = (props) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    // Ignore repeat clicks while a token is being fetched, so that only one registration request is sent.
+    if (isVerifyingCaptcha.current) {
+      return;
+    }
     const eventData = {
       pageType: PAGE_TYPES.ACCOUNT_CREATION,
       elementType: ELEMENT_TYPES.BUTTON,
@@ -433,7 +450,7 @@ const RegistrationPage = (props) => {
                   type="submit"
                   variant="brand"
                   className="register-button mt-4 mb-4"
-                  state={submitState}
+                  state={isCaptchaPending ? PENDING_STATE : submitState}
                   labels={{
                     default: buttonLabel,
                     pending: '',

@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 
 import useRecaptchaSubmission from './hooks';
+import { RECAPTCHA_POLL_INTERVAL_MS, RECAPTCHA_TIMEOUT_MS } from '../../data/constants';
 
 jest.mock('@edx/frontend-platform', () => ({
   getConfig: jest.fn(),
@@ -19,72 +20,86 @@ jest.mock('@edx/frontend-platform/i18n', () => ({
 }));
 
 describe('useRecaptchaSubmission', () => {
+  const errorMessage = 'We could not verify your request.';
+  const wrapper = ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>;
+  const renderRecaptchaHook = () => renderHook(() => useRecaptchaSubmission('test_action'), { wrapper });
+
   beforeEach(() => {
+    jest.useFakeTimers();
     getConfig.mockReturnValue({ RECAPTCHA_SITE_KEY_WEB: 'test-key' });
     useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn() });
   });
 
-  it('should throw error if reCAPTCHA returns empty token', async () => {
-    useGoogleReCaptcha.mockReturnValue({
-      executeRecaptcha: jest.fn().mockResolvedValue(null),
-    });
-
-    const { result } = renderHook(() => useRecaptchaSubmission('test_action'), {
-      wrapper: ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>,
-    });
-
-    await expect(result.current.executeWithFallback()).rejects.toThrow(
-      'CAPTCHA verification failed.',
-    );
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
-  it('should warn and return null if reCAPTCHA key exists but executeRecaptcha is not ready', async () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+  it('should return the token if reCAPTCHA succeeds', async () => {
+    const executeRecaptcha = jest.fn().mockResolvedValue('valid-token');
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha });
+    const { result } = renderRecaptchaHook();
 
-    useGoogleReCaptcha.mockReturnValue({
-      executeRecaptcha: undefined,
-    });
-
-    const { result } = renderHook(() => useRecaptchaSubmission('test_action'), {
-      wrapper: ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>,
-    });
-
-    const token = await result.current.executeWithFallback();
-
-    expect(token).toBeNull();
-    expect(warnSpy).toHaveBeenCalledWith(
-      'reCAPTCHA not ready for action: test_action. Proceeding without token.',
-    );
-
-    warnSpy.mockRestore();
+    await expect(result.current.executeWithFallback()).resolves.toBe('valid-token');
+    expect(executeRecaptcha).toHaveBeenCalledWith('test_action');
+    expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('should handle undefined RECAPTCHA_SITE_KEY_WEB gracefully', async () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
-
+  it('should return null without waiting if no site key is set', async () => {
     getConfig.mockReturnValue({ RECAPTCHA_SITE_KEY_WEB: undefined });
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+    const { result } = renderRecaptchaHook();
 
-    const { result } = renderHook(() => useRecaptchaSubmission('test_action'), {
-      wrapper: ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>,
-    });
-
-    const token = await result.current.executeWithFallback();
-
-    expect(token).toBeNull();
-    expect(warnSpy).not.toHaveBeenCalled();
-    warnSpy.mockRestore();
+    await expect(result.current.executeWithFallback()).resolves.toBeNull();
   });
 
-  it('should return token if reCAPTCHA succeeds', async () => {
-    useGoogleReCaptcha.mockReturnValue({
-      executeRecaptcha: jest.fn().mockResolvedValue('valid-token'),
-    });
+  it('should wait for the script and return a token if it loads after the submission', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+    const { result, rerender } = renderRecaptchaHook();
+    const submission = result.current.executeWithFallback();
 
-    const { result } = renderHook(() => useRecaptchaSubmission('test_action'), {
-      wrapper: ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>,
-    });
+    const executeRecaptcha = jest.fn().mockResolvedValue('late-script-token');
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha });
+    rerender();
+    jest.advanceTimersByTime(RECAPTCHA_POLL_INTERVAL_MS);
 
-    const token = await result.current.executeWithFallback();
-    expect(token).toBe('valid-token');
+    await expect(submission).resolves.toBe('late-script-token');
+    expect(executeRecaptcha).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('should throw if the script never loads, such as with an ad blocker', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+    const { result } = renderRecaptchaHook();
+    const onSettled = jest.fn();
+    const submission = result.current.executeWithFallback();
+    submission.then(onSettled, onSettled);
+
+    jest.advanceTimersByTime(RECAPTCHA_TIMEOUT_MS - 1);
+    await Promise.resolve();
+    expect(onSettled).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+
+    await expect(submission).rejects.toThrow(errorMessage);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('should throw if reCAPTCHA does not answer in time', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn(() => new Promise(() => {})) });
+    const { result } = renderRecaptchaHook();
+    const submission = result.current.executeWithFallback();
+    jest.advanceTimersByTime(RECAPTCHA_TIMEOUT_MS);
+
+    await expect(submission).rejects.toThrow(errorMessage);
+  });
+
+  it.each([
+    ['returns an empty token', () => Promise.resolve(null)],
+    ['rejects', () => Promise.reject(new Error('Google error'))],
+    ['throws', () => { throw new Error('Google error'); }],
+  ])('should throw the user-facing message if reCAPTCHA %s', async (_, execute) => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn(execute) });
+    const { result } = renderRecaptchaHook();
+
+    await expect(result.current.executeWithFallback()).rejects.toThrow(errorMessage);
   });
 });

@@ -11,10 +11,6 @@ export const NUDGE_PASSWORD_CHANGE = 'nudge-password-change';
 export const REQUIRE_PASSWORD_CHANGE = 'require-password-change';
 export const ALLOWED_DOMAIN_LOGIN_ERROR = 'allowed-domain-login-error';
 export const TPA_AUTHENTICATION_FAILURE = 'tpa-authentication-failure';
-export const RECAPTCHA_VERIFICATION_FAILED = 'recaptcha-verification-failed';
-
-// How long to wait for a reCAPTCHA token before logging in without one
-export const RECAPTCHA_TIMEOUT_MS = 5000;
 
 // Account Activation Message
 export const ACCOUNT_ACTIVATION_MESSAGE = {

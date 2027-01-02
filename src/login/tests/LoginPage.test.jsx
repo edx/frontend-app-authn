@@ -12,11 +12,11 @@ import configureStore from 'redux-mock-store';
 
 import mockTagular from '../../cohesion/utils';
 import {
-  COMPLETE_STATE, LOGIN_PAGE, PENDING_STATE,
+  COMPLETE_STATE, LOGIN_PAGE, PENDING_STATE, RECAPTCHA_VERIFICATION_FAILED,
 } from '../../data/constants';
 import useRecaptchaSubmission from '../../register/data/hooks';
 import { backupLoginFormBegin, dismissPasswordResetBanner, loginRequest } from '../data/actions';
-import { INTERNAL_SERVER_ERROR, RECAPTCHA_TIMEOUT_MS, RECAPTCHA_VERIFICATION_FAILED } from '../data/constants';
+import { INTERNAL_SERVER_ERROR } from '../data/constants';
 import LoginPage from '../LoginPage';
 
 jest.mock('@edx/frontend-platform/analytics', () => ({
@@ -153,7 +153,7 @@ describe('LoginPage', () => {
   // ******** test reCAPTCHA ********
 
   describe('reCAPTCHA', () => {
-    const recaptchaErrorMessage = 'reCAPTCHA verification failed. Please try again.';
+    const recaptchaErrorMessage = 'We could not verify your request.';
     const credentials = { email_or_username: 'test', password: 'test-password' };
 
     const getLoginRequests = () => store.dispatch.mock.calls
@@ -194,7 +194,7 @@ describe('LoginPage', () => {
       expect(useRecaptchaSubmission).toHaveBeenCalledWith('submit_login_form');
     });
 
-    it('should log in without captcha_token when the token is null', async () => {
+    it('should log in without captcha_token only when reCAPTCHA is not configured', async () => {
       renderAndFillForm();
 
       fireEvent.click(getSignInButton());
@@ -205,39 +205,25 @@ describe('LoginPage', () => {
       expect(getLoginRequests()[0].payload.creds).not.toHaveProperty('captcha_token');
     });
 
-    it('should log in without captcha_token when verification throws', async () => {
-      executeWithFallback.mockRejectedValue(new Error('CAPTCHA verification failed.'));
-      renderAndFillForm();
+    it('should show an error and never log in without a token, then allow a retry', async () => {
+      executeWithFallback.mockRejectedValueOnce(new Error(recaptchaErrorMessage));
+      const { container } = renderAndFillForm();
 
       fireEvent.click(getSignInButton());
 
       await waitFor(() => {
-        expect(getLoginRequests()).toEqual([loginRequest(credentials)]);
+        expect(container.querySelector('#login-failure-alert').textContent).toContain(recaptchaErrorMessage);
       });
-      expect(getLoginRequests()[0].payload.creds).not.toHaveProperty('captcha_token');
-      expect(screen.queryByText(recaptchaErrorMessage)).toBeNull();
-    });
+      expect(getLoginRequests()).toHaveLength(0);
 
-    it('should log in once without captcha_token when verification times out', async () => {
-      jest.useFakeTimers();
-      try {
-        let resolveToken;
-        executeWithFallback.mockImplementation(() => new Promise((resolve) => { resolveToken = resolve; }));
-        renderAndFillForm();
+      executeWithFallback.mockResolvedValueOnce('mock-recaptcha-token');
+      fireEvent.click(getSignInButton());
 
-        fireEvent.click(getSignInButton());
-        await act(async () => { jest.advanceTimersByTime(RECAPTCHA_TIMEOUT_MS - 1); });
-        expect(getLoginRequests()).toHaveLength(0);
-
-        await act(async () => { jest.advanceTimersByTime(1); });
-        // A token that arrives after the timeout is ignored
-        await act(async () => { resolveToken('late-token'); });
-
-        expect(getLoginRequests()).toEqual([loginRequest(credentials)]);
-        expect(getLoginRequests()[0].payload.creds).not.toHaveProperty('captcha_token');
-      } finally {
-        jest.useRealTimers();
-      }
+      await waitFor(() => {
+        expect(getLoginRequests()).toEqual([
+          loginRequest({ ...credentials, captcha_token: 'mock-recaptcha-token' }),
+        ]);
+      });
     });
 
     it('should dispatch loginRequest only once on double click', async () => {

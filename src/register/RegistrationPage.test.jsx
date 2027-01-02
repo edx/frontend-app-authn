@@ -5,7 +5,9 @@ import { sendPageEvent, sendTrackEvent } from '@edx/frontend-platform/analytics'
 import {
   configure, getLocale, IntlProvider,
 } from '@edx/frontend-platform/i18n';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import {
+  act, fireEvent, render, waitFor,
+} from '@testing-library/react';
 import { mockNavigate, BrowserRouter as Router } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
 
@@ -430,12 +432,12 @@ describe('RegistrationPage', () => {
       });
     });
 
-    it('should display error when reCAPTCHA verification fails', async () => {
+    it('should show an error and never register without a token when reCAPTCHA verification fails', async () => {
       getLocale.mockImplementation(() => ('en-us'));
       jest.spyOn(global.Date, 'now').mockImplementation(() => 0);
 
       useRecaptchaSubmission.mockReturnValue({
-        executeWithFallback: jest.fn().mockRejectedValue(new Error('CAPTCHA verification failed.')),
+        executeWithFallback: jest.fn().mockRejectedValue(new Error('We could not verify your request.')),
         isReady: true,
         isLoading: false,
       });
@@ -459,12 +461,47 @@ describe('RegistrationPage', () => {
 
       await waitFor(() => {
         const captchaError = container.querySelector('.pgn__form-text-invalid');
-        expect(captchaError.textContent).toContain('CAPTCHA verification failed.');
+        expect(captchaError.textContent).toContain('We could not verify your request.');
       });
 
       expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({
         type: registerNewUser().type,
       }));
+    });
+
+    it('should send one request and show the pending button while waiting for a reCAPTCHA token', async () => {
+      getLocale.mockImplementation(() => ('en-us'));
+      jest.spyOn(global.Date, 'now').mockImplementation(() => 0);
+
+      let resolveToken;
+      const executeWithFallback = jest.fn(() => new Promise((resolve) => { resolveToken = resolve; }));
+      useRecaptchaSubmission.mockReturnValue({ executeWithFallback });
+
+      store.dispatch = jest.fn(store.dispatch);
+      const { getByLabelText, container } = render(routerWrapper(reduxWrapper(<RegistrationPage {...props} />)));
+      populateRequiredFields(getByLabelText, {
+        name: 'John Doe',
+        username: 'john_doe',
+        email: 'john.doe@gmail.com',
+        password: 'password1',
+        country: 'Pakistan',
+      });
+      const getRegisterRequests = () => store.dispatch.mock.calls
+        .map(([action]) => action)
+        .filter(({ type }) => type === registerNewUser().type);
+
+      const button = container.querySelector('button.btn-brand');
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      expect(executeWithFallback).toHaveBeenCalledTimes(1);
+      expect(button.getAttribute('aria-disabled')).toEqual('true');
+      expect(getRegisterRequests()).toHaveLength(0);
+
+      await act(async () => { resolveToken('mock-recaptcha-token'); });
+
+      expect(button.getAttribute('aria-disabled')).toEqual('false');
+      expect(getRegisterRequests()).toHaveLength(1);
     });
 
     it('should submit without reCAPTCHA token if reCAPTCHA is disabled', async () => {
@@ -984,7 +1021,10 @@ describe('RegistrationPage', () => {
       expect(registrationFormElement).toBeFalsy();
     });
 
-    it('should auto register if autoSubmitRegForm is true and pipeline details are loaded', async () => {
+    it.each([
+      ['with a reCAPTCHA token', () => Promise.resolve('mock-recaptcha-token'), { captcha_token: 'mock-recaptcha-token' }],
+      ['without a token if reCAPTCHA is blocked', () => Promise.reject(new Error('We could not verify your request.')), {}],
+    ])('should auto register %s if autoSubmitRegForm is true and pipeline details are loaded', async (_, execute, token) => {
       jest.spyOn(global.Date, 'now').mockImplementation(() => 0);
       getLocale.mockImplementation(() => ('en-us'));
 
@@ -1025,6 +1065,7 @@ describe('RegistrationPage', () => {
           },
         },
       });
+      useRecaptchaSubmission.mockReturnValue({ executeWithFallback: jest.fn(execute) });
       store.dispatch = jest.fn(store.dispatch);
 
       render(routerWrapper(reduxWrapper(<RegistrationPage {...props} />)));
@@ -1037,6 +1078,7 @@ describe('RegistrationPage', () => {
           social_auth_provider: 'Apple',
           total_registration_time: 0,
           app_name: APP_NAME,
+          ...token,
         }));
       });
     });

@@ -33,7 +33,7 @@ import { thirdPartyAuthContextSelector } from '../common-components/data/selecto
 import EnterpriseSSO from '../common-components/EnterpriseSSO';
 import RecaptchaDisclosure from '../common-components/RecaptchaDisclosure';
 import ThirdPartyAuth from '../common-components/ThirdPartyAuth';
-import { PENDING_STATE, RESET_PAGE } from '../data/constants';
+import { PENDING_STATE, RECAPTCHA_VERIFICATION_FAILED, RESET_PAGE } from '../data/constants';
 import {
   getActivationStatus,
   getAllPossibleQueryParams,
@@ -45,7 +45,7 @@ import { backupLoginFormBegin, dismissPasswordResetBanner, loginRequest } from '
 import { removeCookie } from '../data/utils/cookies';
 import useRecaptchaSubmission from '../register/data/hooks';
 import ResetPasswordSuccess from '../reset-password/ResetPasswordSuccess';
-import { INVALID_FORM, RECAPTCHA_TIMEOUT_MS, TPA_AUTHENTICATION_FAILURE } from './data/constants';
+import { INVALID_FORM, TPA_AUTHENTICATION_FAILURE } from './data/constants';
 import {
   trackForgotPasswordLinkClick, trackLoginPageViewed, trackLoginSuccess,
 } from '../tracking/trackers/login';
@@ -205,21 +205,20 @@ const LoginPage = ({
       return;
     }
 
-    // Never let a reCAPTCHA problem block login. If it fails or takes too long, log in without
-    // a token and let the server decide whether to accept the request.
     let recaptchaToken = null;
-    let recaptchaTimer;
     isVerifyingCaptcha.current = true;
     setIsCaptchaPending(true);
     try {
-      recaptchaToken = await Promise.race([
-        executeWithFallback(),
-        new Promise((resolve) => { recaptchaTimer = setTimeout(() => resolve(null), RECAPTCHA_TIMEOUT_MS); }),
-      ]);
+      recaptchaToken = await executeWithFallback();
     } catch (err) {
-      recaptchaToken = null;
+      // Never log in without a token: the server would reject the request.
+      setErrorCode(prevState => ({
+        type: RECAPTCHA_VERIFICATION_FAILED,
+        count: prevState.count + 1,
+        context: {},
+      }));
+      return;
     } finally {
-      clearTimeout(recaptchaTimer);
       isVerifyingCaptcha.current = false;
       setIsCaptchaPending(false);
     }
@@ -230,7 +229,7 @@ const LoginPage = ({
       password: formData.password,
       ...queryParams,
     };
-    // There is no token when no site key is set, Google's script hasn't loaded, or reCAPTCHA failed or timed out.
+    // The token is null only when no site key is set.
     if (recaptchaToken) {
       payload.captcha_token = recaptchaToken;
     }

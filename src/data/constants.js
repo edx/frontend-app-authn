@@ -18,6 +18,11 @@ export const SUPPORTED_ICON_CLASSES = ['apple', 'facebook', 'google', 'microsoft
 export const FORM_SUBMISSION_ERROR = 'form-submission-error';
 export const INTERNAL_SERVER_ERROR = 'internal-server-error';
 export const API_RATELIMIT_ERROR = 'api-ratelimit-error';
+export const RECAPTCHA_VERIFICATION_FAILED = 'recaptcha-verification-failed';
+
+// How long a submission waits for a reCAPTCHA token, and how often it checks whether Google's script has loaded
+export const RECAPTCHA_TIMEOUT_MS = 5000;
+export const RECAPTCHA_POLL_INTERVAL_MS = 100;
 
 // Common States
 export const DEFAULT_STATE = 'default';

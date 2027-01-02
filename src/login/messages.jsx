@@ -201,11 +201,6 @@ const messages = defineMessages({
         + '{lineBreak}{lineBreak}Error Details:{lineBreak}{errorMessage}',
     description: 'Error message third party authentication pipeline fails',
   },
-  'login.recaptcha.verification.failed.message': {
-    id: 'login.recaptcha.verification.failed.message',
-    defaultMessage: 'reCAPTCHA verification failed. Please try again.',
-    description: 'Error message that appears when reCAPTCHA verification fails during login',
-  },
 });
 
 export default messages;
