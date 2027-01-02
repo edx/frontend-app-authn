@@ -153,7 +153,7 @@ describe('LoginPage', () => {
   // ******** test reCAPTCHA ********
 
   describe('reCAPTCHA', () => {
-    const recaptchaErrorMessage = 'We could not verify your request.';
+    const tokenUnavailableMessage = 'Turn off any ad or content blockers';
     const credentials = { email_or_username: 'test', password: 'test-password' };
 
     const getLoginRequests = () => store.dispatch.mock.calls
@@ -206,13 +206,13 @@ describe('LoginPage', () => {
     });
 
     it('should show an error and never log in without a token, then allow a retry', async () => {
-      executeWithFallback.mockRejectedValueOnce(new Error(recaptchaErrorMessage));
+      executeWithFallback.mockRejectedValueOnce(new Error(tokenUnavailableMessage));
       const { container } = renderAndFillForm();
 
       fireEvent.click(getSignInButton());
 
       await waitFor(() => {
-        expect(container.querySelector('#login-failure-alert').textContent).toContain(recaptchaErrorMessage);
+        expect(container.querySelector('#login-failure-alert').textContent).toContain(tokenUnavailableMessage);
       });
       expect(getLoginRequests()).toHaveLength(0);
 
@@ -290,7 +290,8 @@ describe('LoginPage', () => {
 
       const { container } = render(reduxWrapper(<LoginPage {...props} />));
 
-      expect(container.querySelector('#login-failure-alert').textContent).toContain(recaptchaErrorMessage);
+      expect(container.querySelector('#login-failure-alert').textContent).toContain('try a different browser or network');
+      expect(container.querySelector('#login-failure-alert').textContent).not.toContain(tokenUnavailableMessage);
     });
 
     it('should show the reCAPTCHA notice when a site key is set', () => {

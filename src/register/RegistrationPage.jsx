@@ -435,7 +435,7 @@ const RegistrationPage = (props) => {
                   countriesCodesList={countriesCodesList}
                 />
                 {errors?.captchaError && (
-                  <div className="mt-3 pgn__form-text-invalid pgn__form-text">
+                  <div className="mt-3 pgn__form-text-invalid pgn__form-text" role="alert">
                     {errors.captchaError}
                   </div>
                 )}

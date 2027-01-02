@@ -33,7 +33,7 @@ import { thirdPartyAuthContextSelector } from '../common-components/data/selecto
 import EnterpriseSSO from '../common-components/EnterpriseSSO';
 import RecaptchaDisclosure from '../common-components/RecaptchaDisclosure';
 import ThirdPartyAuth from '../common-components/ThirdPartyAuth';
-import { PENDING_STATE, RECAPTCHA_VERIFICATION_FAILED, RESET_PAGE } from '../data/constants';
+import { PENDING_STATE, RECAPTCHA_TOKEN_UNAVAILABLE, RESET_PAGE } from '../data/constants';
 import {
   getActivationStatus,
   getAllPossibleQueryParams,
@@ -213,7 +213,7 @@ const LoginPage = ({
     } catch (err) {
       // Never log in without a token: the server would reject the request.
       setErrorCode(prevState => ({
-        type: RECAPTCHA_VERIFICATION_FAILED,
+        type: RECAPTCHA_TOKEN_UNAVAILABLE,
         count: prevState.count + 1,
         context: {},
       }));

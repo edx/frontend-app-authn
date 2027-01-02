@@ -24,7 +24,7 @@ import {
 } from './data/constants';
 import messages from './messages';
 import commonMessages from '../common-components/messages';
-import { RECAPTCHA_VERIFICATION_FAILED } from '../data/constants';
+import { RECAPTCHA_TOKEN_UNAVAILABLE, RECAPTCHA_VERIFICATION_FAILED } from '../data/constants';
 import { windowScrollTo } from '../data/utils';
 
 const LoginFailureMessage = (props) => {
@@ -192,6 +192,9 @@ const LoginFailureMessage = (props) => {
           })}
         </p>
       );
+      break;
+    case RECAPTCHA_TOKEN_UNAVAILABLE:
+      errorMessage = <p>{formatMessage(commonMessages['recaptcha.token.unavailable.message'])}</p>;
       break;
     case RECAPTCHA_VERIFICATION_FAILED:
       errorMessage = <p>{formatMessage(commonMessages['recaptcha.verification.failed.message'])}</p>;

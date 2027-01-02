@@ -135,8 +135,13 @@ const messages = defineMessages({
   // reCAPTCHA
   'recaptcha.verification.failed.message': {
     id: 'recaptcha.verification.failed.message',
+    defaultMessage: 'We could not verify your request. Please try again. If this keeps happening, try a different browser or network.',
+    description: 'Error shown on the login and registration pages when the server rejects the reCAPTCHA token',
+  },
+  'recaptcha.token.unavailable.message': {
+    id: 'recaptcha.token.unavailable.message',
     defaultMessage: 'We could not verify your request. Turn off any ad or content blockers for this page, refresh, and try again.',
-    description: 'Error shown on the login and registration pages when reCAPTCHA cannot be loaded or verification fails',
+    description: 'Error shown on the login and registration pages when the browser cannot get a reCAPTCHA token',
   },
   'recaptcha.disclosure.privacy.policy': {
     id: 'recaptcha.disclosure.privacy.policy',

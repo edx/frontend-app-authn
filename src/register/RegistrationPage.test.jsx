@@ -462,6 +462,7 @@ describe('RegistrationPage', () => {
       await waitFor(() => {
         const captchaError = container.querySelector('.pgn__form-text-invalid');
         expect(captchaError.textContent).toContain('We could not verify your request.');
+        expect(captchaError.getAttribute('role')).toEqual('alert');
       });
 
       expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({

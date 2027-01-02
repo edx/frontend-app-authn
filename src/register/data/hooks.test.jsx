@@ -1,5 +1,6 @@
 import { getConfig } from '@edx/frontend-platform';
 import { IntlProvider } from '@edx/frontend-platform/i18n';
+import { logInfo } from '@edx/frontend-platform/logging';
 import { renderHook } from '@testing-library/react';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 
@@ -8,6 +9,10 @@ import { RECAPTCHA_POLL_INTERVAL_MS, RECAPTCHA_TIMEOUT_MS } from '../../data/con
 
 jest.mock('@edx/frontend-platform', () => ({
   getConfig: jest.fn(),
+}));
+
+jest.mock('@edx/frontend-platform/logging', () => ({
+  logInfo: jest.fn(),
 }));
 
 jest.mock('react-google-recaptcha-v3', () => ({
@@ -20,11 +25,19 @@ jest.mock('@edx/frontend-platform/i18n', () => ({
 }));
 
 describe('useRecaptchaSubmission', () => {
-  const errorMessage = 'We could not verify your request.';
+  const errorMessage = 'Turn off any ad or content blockers';
+  const expectLoggedReason = (reason, googleError) => {
+    expect(logInfo).toHaveBeenCalledTimes(1);
+    expect(logInfo).toHaveBeenCalledWith(
+      `reCAPTCHA token unavailable: ${reason}`,
+      { recaptchaAction: 'test_action', reason, errorMessage: googleError },
+    );
+  };
   const wrapper = ({ children }) => <IntlProvider locale="en">{children}</IntlProvider>;
   const renderRecaptchaHook = () => renderHook(() => useRecaptchaSubmission('test_action'), { wrapper });
 
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.useFakeTimers();
     getConfig.mockReturnValue({ RECAPTCHA_SITE_KEY_WEB: 'test-key' });
     useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn() });
@@ -41,6 +54,7 @@ describe('useRecaptchaSubmission', () => {
 
     await expect(result.current.executeWithFallback()).resolves.toBe('valid-token');
     expect(executeRecaptcha).toHaveBeenCalledWith('test_action');
+    expect(logInfo).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -80,6 +94,24 @@ describe('useRecaptchaSubmission', () => {
     jest.advanceTimersByTime(1);
 
     await expect(submission).rejects.toThrow(errorMessage);
+    expectLoggedReason('script_not_loaded');
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('should throw straight away if the script loads late and reCAPTCHA then throws', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+    const { result, rerender } = renderRecaptchaHook();
+    const submission = result.current.executeWithFallback();
+
+    useGoogleReCaptcha.mockReturnValue({
+      executeRecaptcha: jest.fn(() => { throw new Error('Google error'); }),
+    });
+    rerender();
+    // Only one poll passes, not the full timeout
+    jest.advanceTimersByTime(RECAPTCHA_POLL_INTERVAL_MS);
+
+    await expect(submission).rejects.toThrow(errorMessage);
+    expectLoggedReason('google_error', 'Google error');
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -90,16 +122,19 @@ describe('useRecaptchaSubmission', () => {
     jest.advanceTimersByTime(RECAPTCHA_TIMEOUT_MS);
 
     await expect(submission).rejects.toThrow(errorMessage);
+    expectLoggedReason('timeout');
   });
 
   it.each([
-    ['returns an empty token', () => Promise.resolve(null)],
-    ['rejects', () => Promise.reject(new Error('Google error'))],
-    ['throws', () => { throw new Error('Google error'); }],
-  ])('should throw the user-facing message if reCAPTCHA %s', async (_, execute) => {
+    ['returns an empty token', () => Promise.resolve(null), 'empty_token', undefined],
+    ['rejects', () => Promise.reject(new Error('Google error')), 'google_error', 'Google error'],
+    ['rejects without an error', () => Promise.reject(), 'google_error', undefined], // eslint-disable-line prefer-promise-reject-errors
+    ['throws', () => { throw new Error('Google error'); }, 'google_error', 'Google error'],
+  ])('should throw the user-facing message and log the reason if reCAPTCHA %s', async (_, execute, reason, googleError) => {
     useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn(execute) });
     const { result } = renderRecaptchaHook();
 
     await expect(result.current.executeWithFallback()).rejects.toThrow(errorMessage);
+    expectLoggedReason(reason, googleError);
   });
 });

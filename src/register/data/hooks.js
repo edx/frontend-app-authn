@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 
 import { getConfig } from '@edx/frontend-platform';
 import { useIntl } from '@edx/frontend-platform/i18n';
+import { logInfo } from '@edx/frontend-platform/logging';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 
 import messages from '../../common-components/messages';
@@ -21,6 +22,7 @@ const useRecaptchaSubmission = (actionName = 'submit') => {
   /**
    * Resolves to a token, waiting for Google's script if needed. Resolves to null only when no site key is set.
    * Throws an error with a message for the user if there is no token in time, so callers never submit without one.
+   * The reason is logged, because the server cannot log a request that it never receives.
    */
   const executeWithFallback = useCallback(async () => {
     if (!recaptchaKey) {
@@ -29,6 +31,8 @@ const useRecaptchaSubmission = (actionName = 'submit') => {
 
     let poll;
     let timer;
+    let reason = 'empty_token';
+    let errorMessage;
     try {
       const token = await Promise.race([
         new Promise((resolve, reject) => {
@@ -37,25 +41,37 @@ const useRecaptchaSubmission = (actionName = 'submit') => {
               return false;
             }
             clearInterval(poll);
-            Promise.resolve(executeRecaptchaRef.current(actionName)).then(resolve, reject);
+            // When the interval calls this, an error thrown here would not reach the catch block below.
+            try {
+              Promise.resolve(executeRecaptchaRef.current(actionName)).then(resolve, reject);
+            } catch (err) {
+              reject(err);
+            }
             return true;
           };
           if (!execute()) {
             poll = setInterval(execute, RECAPTCHA_POLL_INTERVAL_MS);
           }
         }),
-        new Promise((resolve) => { timer = setTimeout(() => resolve(null), RECAPTCHA_TIMEOUT_MS); }),
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            reason = executeRecaptchaRef.current ? 'timeout' : 'script_not_loaded';
+            resolve(null);
+          }, RECAPTCHA_TIMEOUT_MS);
+        }),
       ]);
       if (token) {
         return token;
       }
     } catch (err) {
-      // Handled below: a failure and a missing token show the same message.
+      reason = 'google_error';
+      errorMessage = err?.message;
     } finally {
       clearInterval(poll);
       clearTimeout(timer);
     }
-    throw new Error(formatMessage(messages['recaptcha.verification.failed.message']));
+    logInfo(`reCAPTCHA token unavailable: ${reason}`, { recaptchaAction: actionName, reason, errorMessage });
+    throw new Error(formatMessage(messages['recaptcha.token.unavailable.message']));
   }, [recaptchaKey, actionName, formatMessage]);
 
   return {

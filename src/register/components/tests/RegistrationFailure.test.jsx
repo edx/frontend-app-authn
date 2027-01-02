@@ -212,7 +212,9 @@ describe('RegistrationFailure', () => {
 
       const { container } = render(reduxWrapper(<RegistrationFailureMessage {...props} />));
 
-      expect(container.querySelector('div.alert').textContent).toContain('We could not verify your request.');
+      const alert = container.querySelector('div.alert');
+      expect(alert.textContent).toContain('try a different browser or network');
+      expect(alert.textContent).not.toContain('ad or content blockers');
     });
 
     it('should display error message based on the error code returned by API', () => {
